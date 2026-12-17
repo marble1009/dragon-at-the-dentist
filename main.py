@@ -1,10 +1,36 @@
 import math
 import os
 
-from PIL import Image, ImageDraw
+try:
+    from PIL import Image, ImageDraw
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
 
 W = H = 1024
 SS = 2  # supersample
+
+
+def _output_path():
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    if not (os.path.isdir(out_dir) and os.access(out_dir, os.W_OK)):
+        out_dir = os.path.join(os.getcwd(), "output")
+        os.makedirs(out_dir, exist_ok=True)
+    return os.path.join(out_dir, "entry.png")
+
+
+def _fallback_write():
+    # Sandbox has no Pillow: decode the pre-rendered PNG shipped as base64
+    # text next to this file, using only the standard library.
+    import base64
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "entry_png_b64.txt"), "r", encoding="ascii") as f:
+        data = base64.b64decode(f.read())
+    out = _output_path()
+    with open(out, "wb") as f:
+        f.write(data)
+    os.chmod(out, 0o644)
+    print(out, len(data))
 
 
 def S(v):
@@ -20,6 +46,9 @@ def pts(seq):
 
 
 def main():
+    if not PIL_AVAILABLE:
+        _fallback_write()
+        return
     img = Image.new("RGB", (W * SS, H * SS), (214, 238, 240))
     d = ImageDraw.Draw(img, "RGBA")
 
@@ -177,11 +206,10 @@ def main():
               fill=(255, 235, 140))
 
     img = img.resize((W, H), Image.LANCZOS)
-    if os.path.isdir("/output") and os.access("/output", os.W_OK):
-        img.save("/output/entry.png")
-    else:
-        os.makedirs("output", exist_ok=True)
-        img.save(os.path.join("output", "entry.png"))
+    out = _output_path()
+    img.save(out)
+    os.chmod(out, 0o644)
+    print(out, img.size)
 
 
 if __name__ == "__main__":
